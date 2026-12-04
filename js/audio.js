@@ -568,7 +568,7 @@ function updateVoicePill(){
   pill.style.display='inline-block';
   if(synth){
     pill.textContent='〜 Synth voices';
-    pill.title='The recorded instruments could not be downloaded, so playback is using the built-in synth. Reconnect and play again, or use Songs → “Save sounds for offline”.';
+    pill.title='The recorded instruments could not be downloaded, so playback is using the built-in synth. Reconnect and play again, or use ··· → “Save sounds for offline”.';
     pill.style.color='var(--warn)';
   } else {
     pill.textContent='… Loading sounds';
@@ -613,13 +613,15 @@ async function saveSoundsOffline(){
     if(def.map) Object.entries(def.map).forEach(([,f])=>urls.push(def.base+f));
     else def.pitches.forEach(p=>urls.push(def.base+p.replace('#','s')+'.mp3'));
   });
-  if(btn){ btn.disabled=true; btn.textContent='⇩ Saving sounds…'; }
+  // The button is a row in the ··· menu; its words are in .mtxt beside the icon.
+  const lbl=btn?(btn.querySelector('.mtxt')||btn):null;
+  if(btn){ btn.disabled=true; lbl.textContent='Saving sounds…'; }
   let done=0,failed=0;
   await Promise.all(urls.map(u=>fetch(u,{mode:'no-cors'}).then(()=>done++).catch(()=>failed++)));
   if(btn){
     btn.disabled=false;
-    btn.textContent=failed?`⇩ Saved ${done} of ${urls.length}`:`✓ ${done} sounds saved`;
-    setTimeout(()=>{ btn.textContent='⇩ Save sounds for offline'; },4000);
+    lbl.textContent=failed?`Saved ${done} of ${urls.length}`:`✓ ${done} sounds saved`;
+    setTimeout(()=>{ lbl.textContent='Save sounds for offline'; },4000);
   }
 }
 function getDrum(instId){

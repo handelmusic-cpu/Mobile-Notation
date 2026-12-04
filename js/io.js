@@ -138,7 +138,7 @@ function warnSaveFailure(){
     const why=safeStore.blocked
       ? "This song can't be auto-saved — your browser is blocking storage for this site.\n\nIn Safari that's Settings → Safari → Block All Cookies, or Private Browsing."
       : "This song can't be auto-saved — your browser's storage for this site is full.";
-    setTimeout(()=>sheetTell("Can't save this song",why+"\n\nYour work is still here for now, but it won't survive a reload. Use Songs → “⇩ Save to device” to keep a copy."),0);
+    setTimeout(()=>sheetTell("Can't save this song",why+"\n\nYour work is still here for now, but it won't survive a reload. Tap the song’s name, then “Save a copy to this device”, to keep one."),0);
   }
 }
 let autosavePending=false;
@@ -173,7 +173,7 @@ function flushAutosave(){
 }
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') flushAutosave(); });
 window.addEventListener('pagehide', flushAutosave);
-function updateProjPill(){ const p=projects.find(x=>x.id===currentProjId); document.getElementById('proj-pill').textContent=p?p.name:'Song'; }
+function updateProjPill(){ const p=projects.find(x=>x.id===currentProjId); document.getElementById('proj-name').textContent=p?p.name:'Song'; }
 
 // Migrate notes saved before articulations became multi-select (singular `art` -> `arts` array).
 function normalizeNote(n){

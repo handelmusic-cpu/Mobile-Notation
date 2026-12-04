@@ -954,6 +954,81 @@ await run('drums', async () => {
   await p.context().close();
 });
 
+// ── Tabs, drawer and sheets ──────────────────────────────────────────────
+// The tabs open a drawer above them and fold it on a second tap; Songs and
+// the ··· menu are sheets. On a small phone nothing on the deck may fall off
+// the edge, which is how the old toolbar hid the song, part and key.
+await run('tabs', async () => {
+  const p = await boot(await page({ viewport: { width: 375, height: 667 } }));
+  const r = await p.evaluate(async () => {
+    const out = {};
+    // Not offsetParent: it is null for anything position:fixed, which the sheets are.
+    const vis = id => { const e = document.getElementById(id); return !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0; };
+    tapTab('chords');
+    out.chordsOpen = vis('panel-chords') && !vis('panel-notes');
+    tapTab('chords');
+    out.folded = document.body.classList.contains('drawer-closed') && !vis('panel-chords');
+    out.keysStillThere = vis('note-grid') && vis('tab-bar');
+    tapTab('notes');
+    out.reopened = vis('panel-notes') && !document.body.classList.contains('drawer-closed');
+    // Each tab reads out the state it holds.
+    const before = document.getElementById('tab-face-notes').innerHTML;
+    setDur('8');
+    out.notesFaceFollows = document.getElementById('tab-face-notes').innerHTML !== before;
+    setKey('D'); setTimeSig('3/4');
+    out.keyFace = document.getElementById('key-pill').textContent;
+    out.partFace = document.getElementById('part-pill').textContent === parts[apIdx].name;
+    // Songs is a sheet; while it is open a letter key must not write a note.
+    switchTab('proj');
+    out.songsOpen = vis('panel-proj') && document.getElementById('sheet-scrim').classList.contains('on');
+    const n0 = parts[apIdx].notes.length;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
+    out.noNoteBehindSheet = parts[apIdx].notes.length === n0;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    out.escapeCloses = !vis('panel-proj');
+    openSheet('menu');
+    out.menuOpen = vis('sheet-menu');
+    switchTab('notes');
+    out.tabClosesSheet = !vis('sheet-menu');
+    // Nothing on the deck is cut off on a 375px phone, and the song keeps a readable width.
+    const W = innerWidth;
+    out.deckFits = [...document.querySelectorAll('#toolbar > button')].filter(b => b.offsetParent)
+      .every(b => b.getBoundingClientRect().right <= W + 0.5);
+    out.songWidth = Math.round(document.getElementById('proj-pill').getBoundingClientRect().width);
+    return out;
+  });
+  ok('a tab opens its own drawer', r.chordsOpen);
+  ok('tapping the open tab folds the drawer away', r.folded);
+  ok('folded, the tabs and note keys stay', r.keysStillThere);
+  ok('another tab opens the drawer again', r.reopened);
+  ok('the Notes tab shows the length being written', r.notesFaceFollows);
+  ok('the Key & time tab shows key and metre', /^D\b.*3\/4/.test(r.keyFace), r.keyFace);
+  ok('the Parts tab names the part being written to', r.partFace);
+  ok('Songs opens as a sheet', r.songsOpen);
+  ok('a letter key writes nothing behind an open sheet', r.noNoteBehindSheet);
+  ok('Escape closes the sheet', r.escapeCloses);
+  ok('··· opens the menu, and a tab closes it', r.menuOpen && r.tabClosesSheet);
+  ok('every deck button is on screen at 375px', r.deckFits);
+  ok('the song name keeps a readable width', r.songWidth >= 100, `${r.songWidth}px`);
+  ok('tabs: no page errors', p._errs.length === 0, p._errs[0] || '');
+  await p.context().close();
+
+  // Landscape: the tabs share the bottom row with the note keys, inside the screen.
+  const q = await boot(await page({ viewport: { width: 667, height: 375 } }));
+  const L = await q.evaluate(() => {
+    const t = document.getElementById('tab-bar').getBoundingClientRect();
+    const g = document.getElementById('note-grid').getBoundingClientRect();
+    const lastTab = [...document.querySelectorAll('.tab-btn')].pop().getBoundingClientRect();
+    tapTab('notes');
+    const s = document.getElementById('score-wrap').getBoundingClientRect();
+    return { inside: lastTab.right <= innerWidth + 0.5 && t.bottom <= innerHeight + 0.5,
+             sameRow: Math.abs(t.top - g.top) < 2, scoreFull: Math.round(s.width) };
+  });
+  ok('landscape: the tabs sit beside the note keys, on screen', L.inside && L.sameRow);
+  ok('landscape: a folded drawer gives the staff the full width', L.scoreFull > 600, `${L.scoreFull}px`);
+  await q.context().close();
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 await browser.close();
 process.exit(fail ? 1 : 0);

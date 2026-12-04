@@ -41,10 +41,16 @@
 function updatePartPill(){
   const pill=document.getElementById('part-pill');
   if(!pill)return;
+  const sub=document.getElementById('part-pill-inst');
+  const tab=document.getElementById('parts-tab');
   const p=parts[apIdx];
-  if(!p){ pill.textContent='—'; return; }
+  if(!p){ pill.textContent='—'; if(sub) sub.textContent='Parts'; return; }
   const inst=IMAP[p.instId]||IMAP.piano;
-  pill.textContent=p.name+' · '+inst.label;
+  // The tab reads "Treble / Piano": the staff you're writing on, over its
+  // instrument. A part named after its instrument just says "Part" below.
+  pill.textContent=p.name;
+  if(sub) sub.textContent=inst.label!==p.name?inst.label:'Part';
+  if(tab) tab.setAttribute('aria-label','Parts. Writing to '+p.name+' · '+inst.label);
 }
 // Position on the circle of fifths, keyed by the signature a key carries —
 // so a key and its relative minor (same signature) land on the same colour.
@@ -107,7 +113,8 @@ function syncKeyTimeUI(){
   document.querySelectorAll('.key-btn').forEach(b=>b.classList.toggle('on',b.dataset.kid===kNow));
   document.querySelectorAll('.time-btn').forEach(b=>b.classList.toggle('on',b.dataset.sig===tNow.sig));
   const pill=document.getElementById('key-pill');
-  if(pill) pill.textContent=(KMAP[currentKeyId]?.label||currentKeyId)+(Object.keys(keyChanges).length?' →':'');
+  if(pill) pill.textContent=(KMAP[currentKeyId]?.label||currentKeyId)+(Object.keys(keyChanges).length?'→':'')
+    +' · '+currentTimeSig.sig+(Object.keys(sigChanges).length?'→':'');
   const btn=document.getElementById('scope-btn');
   if(btn){
     btn.textContent=changeScope?('✎ Changing from bar '+(mi+1)):'✎ Whole song';
@@ -139,7 +146,8 @@ function applyTheme(light){
   document.body.classList.toggle('light',!!light);
   const btn=document.getElementById('theme-btn');
   // U+FE0E asks for the text glyph: iOS otherwise draws ☀ and ▶ as emoji.
-  if(btn) btn.textContent=light?'☾ Dark mode':'☀\uFE0E Light mode';
+  if(btn) btn.innerHTML=light?'<span class="mico">☾</span><span class="mtxt">Dark mode</span>'
+                            :'<span class="mico">☀\uFE0E</span><span class="mtxt">Light mode</span>';
   // The browser chrome / Android status bar follows theme-color. The head
   // tags follow the OS setting, which is wrong once the user has picked the
   // other theme, so collapse them to one tag carrying the theme in use.
@@ -323,20 +331,63 @@ function refreshNoteGridForActivePart(){
 // ═══════════════════════════════════════════════════════
 // Tab switching
 // ═══════════════════════════════════════════════════════
-const TABS=['notes','parts','markings','score','proj'];
+// The tabs open drawers; Songs ('proj') is a sheet over the score, reached
+// from the song's name on the deck. switchTab() keeps taking 'proj' so every
+// caller that sends you to your songs (autosave warning, tour) still does.
+const TABS=['notes','chords','markings','parts','score'];
 function switchTab(name){
-  document.querySelectorAll('.tab-btn').forEach((b,i)=>b.classList.toggle('on',TABS[i]===name));
+  if(name==='proj'){ openSheet('proj'); return; }
+  closeSheet();
+  document.body.classList.remove('drawer-closed');
+  document.querySelectorAll('.tab-btn').forEach((b,i)=>{
+    const on=TABS[i]===name;
+    b.classList.toggle('on',on);
+    b.setAttribute('aria-pressed',on?'true':'false');
+  });
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));
   document.getElementById('panel-'+name).classList.add('on');
   if(name==='parts')renderPartsList();
-  if(name==='proj'){renderProjectsList();renderPrintButtons();}
   syncEditorsToSelection();
 }
-// Collapse/expand the tall control stack (tabs + panel + chord palette) so the
-// staff gets almost the whole screen — essential in landscape.
+// A tap on a tab. Tapping the one already open folds the drawer away so the
+// staff gets the room — that replaces the old ▼ collapse button.
+function tapTab(name){
+  const open=document.getElementById('panel-'+name).classList.contains('on')
+    && !document.body.classList.contains('drawer-closed');
+  if(open) toggleControls(); else switchTab(name);
+}
 function toggleControls(){
-  const collapsed=document.body.classList.toggle('controls-collapsed');
-  document.getElementById('collapse-btn').textContent=collapsed?'▲':'▼';
+  const closed=document.body.classList.toggle('drawer-closed');
+  document.querySelectorAll('.tab-btn.on').forEach(b=>b.setAttribute('aria-pressed',closed?'false':'true'));
+}
+
+// ── Sheets (Songs, and the ··· menu) ─────────────────────
+// One open at a time, over a scrim. Escape, the scrim and Done all close.
+let _sheetReturnFocus=null;
+function openSheet(name){
+  const id=name==='proj'?'panel-proj':'sheet-'+name;
+  const sh=document.getElementById(id); if(!sh)return;
+  closeSheet(true);
+  if(name==='proj'){ renderProjectsList(); renderPrintButtons(); }
+  _sheetReturnFocus=document.activeElement;
+  sh.classList.add('on');
+  document.getElementById('sheet-scrim').classList.add('on');
+  // Focus the sheet's Done button, so a keyboard or screen reader lands inside.
+  sh.focus({preventScroll:true});
+}
+function closeSheet(quiet){
+  let was=false;
+  document.querySelectorAll('.sheet.on').forEach(s=>{ s.classList.remove('on'); was=true; });
+  document.getElementById('sheet-scrim')?.classList.remove('on');
+  if(was && !quiet && _sheetReturnFocus && document.contains(_sheetReturnFocus)) _sheetReturnFocus.focus({preventScroll:true});
+  if(was) _sheetReturnFocus=null;
+}
+function sheetOpen(){ return !!document.querySelector('.sheet.on'); }
+function stepBpm(d){
+  const inp=document.getElementById('bpm-inp');
+  const v=Math.max(20,Math.min(320,(parseInt(inp.value)||80)+d));
+  inp.value=v;
+  inp.dispatchEvent(new Event('change'));
 }
 function renderPrintButtons(){
   const row=document.getElementById('print-row');
@@ -352,7 +403,7 @@ function renderPrintButtons(){
   parts.forEach((p,i)=>{ if(p.notes.length) row.appendChild(mk(p.name,i)); });
 }
 
-const SUBTABS=['lyrics','dyn','art','tempo','rud'];
+const SUBTABS=['dyn','art','tempo','lyrics','rud'];
 function switchSubTab(name){
   document.querySelectorAll('.subtab-btn').forEach((b,i)=>b.classList.toggle('on',SUBTABS[i]===name));
   document.querySelectorAll('.subpanel').forEach(p=>p.classList.remove('on'));
@@ -377,6 +428,10 @@ function refreshDurRow(){
   document.getElementById('qe-d-dot')?.classList.toggle('on',d.dot);
   document.getElementById('d-tuplet').classList.toggle('on',!!d.tupN);
   document.getElementById('d-tuplet').textContent=d.tupN||tupletN;
+  // The Notes tab shows the length you're about to write (or the selected
+  // note's), so it reads as current state even while the drawer is shut.
+  const face=document.getElementById('tab-face-notes');
+  if(face) face.innerHTML=durIcon(d.base,false,d.dot);
 }
 function setDur(dNew){
   selDur=dNew;

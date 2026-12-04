@@ -17,7 +17,7 @@
 // Versioned separately on purpose. Bumping the shell must not throw away tens
 // of megabytes of downloaded instruments that have not changed — and on a
 // phone on rehearsal-room wifi, re-fetching them is the expensive part.
-const SHELL = 'modscore-shell-v7';
+const SHELL = 'modscore-shell-v8';
 const SAMPLES = 'modscore-samples-v1';
 
 const SHELL_FILES = [

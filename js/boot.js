@@ -21,6 +21,9 @@ document.addEventListener('keydown', e=>{
   // A dialog is in front; its own handler owns Enter and Escape, and a letter
   // key must not quietly write a note onto the staff behind it.
   if(document.getElementById('app-sheet')?.classList.contains('on')) return;
+  // Songs or the ··· menu is open: Escape closes it, and nothing else may
+  // write onto the staff hidden behind it.
+  if(typeof sheetOpen==='function' && sheetOpen()){ if(e.key==='Escape'){ e.preventDefault(); closeSheet(); } return; }
 
   const k=e.key, mod=e.ctrlKey||e.metaKey;
 
@@ -45,27 +48,26 @@ document.addEventListener('keydown', e=>{
 // Guided tour (hybrid walkthrough + spotlight on the real controls)
 // ═══════════════════════════════════════════════════════
 const TOUR=[
-  {title:'Welcome to mõdScore 🎵', text:'A quick tour of everything the app can do. Tap Next to step through — or Skip anytime. You can reopen this later with the “?” button.'},
+  {title:'Welcome to mõdScore 🎵', text:'A quick tour of everything the app can do. Tap Next to step through — or Skip anytime. You can reopen it from the ··· menu.'},
   {tab:'notes', sel:'#note-grid', title:'Write notes', text:'Tap a letter (C–B) to add that note. Each one lands in the octave closest to the note before it, so melodies flow naturally. The last button adds a rest.'},
   {tab:'notes', sel:'#score-wrap', title:'The cursor', text:'Tap a note on the staff to select it (it turns blue). New notes insert right after it — so you can add music in the middle, not just the end. Tap an empty spot to drop the blue cursor where the next note will go.'},
   {tab:'notes', sel:'#quick-edit-bar', title:'Change or delete a note', text:'Select a note and this bar appears above the staff with everything for it: lengths, ↑½ ↓½ and ♯ ♭ ♮ for pitch, ↑8va ↓8va for octaves, ⇢Rest to turn it into a rest, and 🗑 to delete it.'},
-  {tab:'notes', sel:'#dur-row', title:'Note length & octave', text:'Pick whole, half, quarter, 8th, 16th, 32nd — and the dot for dotted rhythms. With a note selected, tapping a length changes that note. “Nudge” shifts a note up or down an octave.'},
+  {tab:'notes', sel:'#tab-bar', title:'The tabs', text:'Each tab opens its tools just above it. They also show where you are: the note length you’re writing, the part, the key and time. Tap the open tab again to fold it away and give the staff more room.'},
+  {tab:'notes', sel:'#dur-row', title:'Note length & octave', text:'Pick whole, half, quarter, 8th, 16th, 32nd — and the dot for dotted rhythms. With a note selected, tapping a length changes that note. “Octave” shifts notes up or down.'},
   {tab:'notes', sel:'#acc-row', title:'Sharps & flats', text:'“Key” follows the key signature automatically; ♯ ♭ ♮ force an accidental on the notes you enter.'},
-  {tab:'markings', sel:'#panel-markings', title:'Markings', text:'Lyrics, dynamics (p, f, cresc.), articulations (accent, staccato), tempo words, and drumline rudiments (rolls, flams, stickings). They apply to a selected note, or attach to your next note.'},
+  {tab:'chords', sel:'#panel-chords', title:'Chords', text:'Tap a chord to drop the whole thing in at once. “7th” adds the seventh; “Build” lets you stack a custom chord note by note.'},
+  {tab:'markings', sel:'#panel-markings', title:'Markings', text:'Dynamics (p, f, cresc.), articulations (accent, staccato), tempo words, lyrics, and drumline rudiments (rolls, flams, stickings). They apply to a selected note, or attach to your next note.'},
   {tab:'parts', sel:'#panel-parts', title:'Instruments & parts', text:'Each staff is a part — tap one to make it active for writing. Add instruments: strings, brass, voices, and percussion including single-line snare/bass drum, 5-line marching tenors & basses, and a 5-line drum set.'},
-  {tab:'score', sel:'#panel-score', title:'Key, time & repeats', text:'Set the key and time signature, and add repeats — repeat barlines and “repeat previous measure” (%) symbols that actually play back.'},
-  {tab:'notes', sel:'#chord-palette', title:'Chords', text:'Tap a chord to drop the whole thing in at once. “7th” adds the seventh; “Build” lets you stack a custom chord note by note.'},
-  {tab:'notes', sel:'#copy-toggle-btn', title:'Copy & paste', text:'Tap the scissors, then tap the first and last note of a range, Copy, switch to another part, and Paste — it replaces the music at the paste point. Great for repeating sections across staves.'},
+  {tab:'score', sel:'#panel-score', title:'Key, time & tempo', text:'Set the tempo, key and time signature, and add repeats — repeat barlines and “repeat previous measure” (%) symbols that actually play back.'},
   {sel:'.tb.play', title:'Play it back', text:'Play and stop your song here. The staff scrolls to follow along as it plays.'},
-  {sel:'#collapse-btn', title:'More room', text:'Collapse the controls to give the music most of the screen — especially handy in landscape. Tap again to bring them back.'},
-  {tab:'proj', sel:'#panel-proj', title:'Songs, import & print', text:'Your songs auto-save here. Import MIDI or MusicXML, and print or export a PDF — the full score or one part at a time.'},
-  {sel:'#help-btn', title:'That’s it! 🎉', text:'Tap “?” anytime to see this tour again. Now go make some music.'}
+  {tab:'proj', sel:'#panel-proj', title:'Your songs', text:'Tap the song’s name to get here. Songs auto-save; you can also save a file, import MIDI or MusicXML, export, and print the full score or one part.'},
+  {sel:'#menu-btn', title:'Everything else', text:'Copy & paste, clear, loop, light mode, staff size and this tour again all live under ···. Now go make some music. 🎉'}
 ];
 let tourIdx=0, tourActive=false;
 function startTour(){
   tourActive=true; tourIdx=0;
-  document.body.classList.remove('controls-collapsed');
-  document.getElementById('collapse-btn').textContent='▼';
+  closeSheet();
+  document.body.classList.remove('drawer-closed');
   if(parts[apIdx]&&parts[apIdx].notes.length){ selectedNote={partIdx:apIdx,noteIdx:0}; caretGap=null; render(); updateSelectionUI(); }
   buildTourDom();
   tourStep(0);
@@ -86,7 +88,7 @@ function buildTourDom(){
 }
 function tourStep(i){
   tourIdx=i; const step=TOUR[i];
-  if(step.tab) switchTab(step.tab);
+  if(step.tab) switchTab(step.tab); else closeSheet();
   requestAnimationFrame(()=>positionTour(step,i));
 }
 function positionTour(step,i){
@@ -155,8 +157,7 @@ const ARIA_LABELS={
   'rest-btn':'Add a rest',
   'a-key':'Follow the key signature','a-n':'Natural','a-s':'Sharp','a-f':'Flat',
   'a-ss':'Double sharp','a-ff':'Double flat',
-  'd-tuplet':'Toggle tuplet','help-btn':'Help and guided tour',
-  'copy-toggle-btn':'Copy and paste a range of notes',
+  'd-tuplet':'Toggle tuplet',
   'btn-chord7':'Add sevenths to the chord buttons','btn-chord-mode':'Build a chord note by note',
   'theme-btn':'Switch between light and dark interface',
 };
@@ -182,11 +183,11 @@ function applyAriaLabels(){
   });
   // The octave/tuplet steppers are bare − and + next to their own labels;
   // sighted users get that from proximity, screen readers need it said.
-  document.querySelectorAll('#dur-row .chip').forEach(el=>{
+  document.querySelectorAll('#tup-row .chip').forEach(el=>{
     const t=(el.textContent||'').trim();
     if(el.getAttribute('aria-label')||el.getAttribute('title')) return;
-    if(t==='−') el.setAttribute('aria-label','Nudge down an octave');
-    if(t==='+') el.setAttribute('aria-label','Nudge up an octave');
+    if(t==='−') el.setAttribute('aria-label','Octave down');
+    if(t==='+') el.setAttribute('aria-label','Octave up');
   });
 }
 
@@ -198,6 +199,7 @@ refreshDurIcons();
 relabelNoteButtons();
 renderDiatonicChords();
 initProjects();
+syncKeyTimeUI();  // the Key & time tab's reading, for a first song that was never "loaded"
 applyKeyHue();   // initProjects() may have loaded a song in another key
 applyAriaLabels();
 applyPitchView(pitchView);
